@@ -1,0 +1,329 @@
+import numpy as np
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+#----------------------------
+#1. Load the dataset
+data = pd.read_csv('C:/Users/Vanshita/Downloads/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69 (2).csv')
+print(data)
+#----------------------------
+
+
+#----------------------------
+#1.1 Understanding the data
+print(data.describe())
+#It gives overall summary like min,max,count,mean,std,Quartiles(25%,50%,75%)
+
+print(data.info())
+#It tells us abt no of rows,cols,datatype,non-null values,all col names
+
+#Another way to find the datatype of all cols
+print(data.dtypes)
+
+#If we want the information of first 5 rows only
+print(data.head())
+#Last 5 rows only
+print(data.tail())
+#Wants to know abt the shape of our dataset
+print(data.shape)
+#-----------------------------
+
+
+
+#-----------------------------
+#1.2 Handling Missing values
+print(data.info())
+
+# Step 1: avg logically depends on min & max so we used domain knowledge instead of guess
+data['pollutant_avg'] = data['pollutant_avg'].fillna(
+    (data['pollutant_min'] + data['pollutant_max']) / 2
+)
+
+# Step 2: Group-wise filling (city + pollutant) to preserve local pollution patterns.
+data['pollutant_min'] = data['pollutant_min'].fillna(
+    data.groupby(['city','pollutant_id'])['pollutant_min'].transform('median')
+)
+
+data['pollutant_max'] = data['pollutant_max'].fillna(
+    data.groupby(['city','pollutant_id'])['pollutant_max'].transform('median')
+)
+
+# Step 3: Used city-level aggregation as a fallback to maintain regional consistency.
+data['pollutant_min'] = data['pollutant_min'].fillna(
+    data.groupby('city')['pollutant_min'].transform('median')
+)
+
+data['pollutant_max'] = data['pollutant_max'].fillna(
+    data.groupby('city')['pollutant_max'].transform('median')
+)
+
+data['pollutant_avg'] = data['pollutant_avg'].fillna(
+    data.groupby('city')['pollutant_avg'].transform('median')
+)
+
+#  Step 4: Filled remaining missing values with median to ensure completeness while handling outliers effectively.
+data['pollutant_min'] = data['pollutant_min'].fillna(data['pollutant_min'].median())
+data['pollutant_max'] = data['pollutant_max'].fillna(data['pollutant_max'].median())
+data['pollutant_avg'] = data['pollutant_avg'].fillna(data['pollutant_avg'].median())
+print(data.info())
+#-----------------------------
+
+
+
+#------------------------------
+# Check total duplicate rows
+print(data.duplicated().sum())
+#no such duplicates exists in my dataset
+#-------------------------------
+
+
+
+#------------------------------
+#Detecting outliers 
+# Columns for outlier handling
+cols = ['pollutant_min','pollutant_max','pollutant_avg'] 
+
+
+# 1. BOXPLOT (Before)
+
+plt.figure(figsize=(8,4))
+sns.boxplot(data=data[cols])
+plt.title("Before Handling Outliers")
+plt.show()
+
+
+
+# 2. DETECTING OUTLIERS
+for col in cols:
+    Q1 = data[col].quantile(0.25)
+    Q3 = data[col].quantile(0.75)
+    IQR = Q3 - Q1
+
+    lower_bound = Q1 - 1.5 * IQR     #Marks the points below 25%
+    upper_bound = Q3 + 1.5 * IQR     #Marks the points above 75%
+
+
+    data[col] = np.where(data[col] < lower_bound, lower_bound, data[col])
+    data[col] = np.where(data[col] > upper_bound, upper_bound, data[col])
+
+
+
+# 3. BOXPLOT (After)
+
+plt.figure(figsize=(8,4))
+sns.boxplot(data=data[cols])
+plt.title("After Handling Outliers")
+plt.show()
+#--------------------------------
+
+
+
+#------------------------------
+#Final missing values check
+print(data.isnull().sum())
+#------------------------------
+
+
+
+#-----------------------------------------------
+#Objective-1
+#To analyze and compare average pollution levels across Indian states and identify high-risk regions 
+#contributing to overall air quality degradation.
+
+state_avg = data.groupby('state')['pollutant_avg'].mean()
+
+top10_states = state_avg.sort_values(ascending=False).head(10)
+
+print(top10_states)  #Top 10 states with highest pollution level
+plt.figure(figsize=(10,5))
+
+sns.barplot(x=top10_states.index, y=top10_states.values,
+            palette='coolwarm')
+
+plt.xticks(rotation=45)  
+
+plt.title("Top 10 Most Polluted States (Average AQI)", fontsize=14)
+plt.xlabel("State")
+plt.ylabel("Average Pollution Level")
+plt.grid(axis='y', linestyle='--', alpha=0.7)
+
+plt.tight_layout()
+plt.show()
+#---------------------------------------------
+
+
+
+
+#----------------------------------------------
+#Objective-2
+#To identify most polluted cities based on average pollution levels
+state_avg = data.groupby('city')['pollutant_avg'].mean()
+
+top10_states = state_avg.sort_values(ascending=False).head(10)
+
+print(top10_states)
+plt.figure(figsize=(10,5))
+
+sns.barplot(x=top10_states.index, y=top10_states.values,
+            palette='pastel')
+
+plt.xticks(rotation=45)  
+
+plt.title("Top 10 Most Polluted Cities (Average AQI)", fontsize=14)
+plt.xlabel("State")
+plt.ylabel("Average Pollution Level")
+plt.grid(axis='y', linestyle='--', alpha=0.7)
+
+plt.tight_layout()
+plt.show()
+
+#Conclusion:
+#The graph highlights the most polluted cities.
+#These cities consistently show higher pollution levels and require
+#immediate attention for pollution control measures.
+#---------------------------------------------
+
+
+
+
+
+#---------------------------------------------
+#Objective 3
+pollutant_avg = data.groupby('pollutant_id')['pollutant_avg'].mean()
+
+print(pollutant_avg)
+
+#  Pie chart
+plt.figure(figsize=(8,6))
+pollutant_avg.plot.pie(autopct='%1.1f%%')
+plt.title("Average Contribution of Pollutants to Air Pollution")
+plt.ylabel("")
+plt.show()
+#---------------------------------------------
+
+
+
+
+#---------------------------------------------
+#Objective 4
+#To analyze relationship between pollutant values
+
+
+#Individual Correlation
+
+corr_min_avg = data['pollutant_min'].corr(data['pollutant_avg'])
+corr_max_avg = data['pollutant_max'].corr(data['pollutant_avg'])
+
+print("Correlation between Min and Avg:", corr_min_avg)
+print("Correlation between Max and Avg:", corr_max_avg)
+
+
+#Heatmap visualization
+corr_matrix = data[['pollutant_min','pollutant_max','pollutant_avg']].corr()
+plt.figure(figsize=(6,4))
+sns.heatmap(corr_matrix, annot=True, cmap='coolwarm', linewidth=0.5)
+
+plt.title("Correlation between Pollutant Measures")
+plt.show()
+
+
+#-----------------------------------------
+#Scatter plot: Min vs Avg
+
+plt.figure(figsize=(6,4))
+sns.scatterplot(x='pollutant_min', y='pollutant_avg', data=data, alpha=0.6)
+
+plt.title("Min vs Avg Pollution")
+plt.xlabel("Pollutant Min")
+plt.ylabel("Pollutant Avg")
+plt.grid()
+
+plt.show()
+
+
+#-----------------------------------------
+#Scatter plot: Max vs Avg
+
+plt.figure(figsize=(6,4))
+sns.scatterplot(x='pollutant_max', y='pollutant_avg', data=data, alpha=0.6)
+
+plt.title("Max vs Avg Pollution")
+plt.xlabel("Pollutant Max")
+plt.ylabel("Pollutant Avg")
+plt.grid()
+
+plt.show()
+#-----------------------------------------
+#Conclusion:
+#1. Strong positive correlation between pollutant_max and pollutant_avg
+#2. This indicates that higher maximum pollution levels increase overall pollution
+#3. pollutant_min shows comparatively weaker relationship with average
+#4. Scatter plots confirm the correlation results visually
+#-----------------------------------------------------------------
+
+
+
+
+#---------------------------------------------------------------
+#Objective 5
+# To analyze whether pollutant data follows a normal distribution 
+# by examining skewness, kurtosis and distribution plot.
+
+print("\nDescriptive Stats:")
+print(data[['pollutant_min','pollutant_max','pollutant_avg']].describe())
+
+# Skewness
+print("Skewness of pollutant_min: ", data['pollutant_min'].skew())
+print("Skewness of pollutant_max: ", data['pollutant_max'].skew())
+print("Skewness of pollutant_avg: ", data['pollutant_avg'].skew())
+
+# Kurtosis
+print("Kurtosis of pollutant_min: ", data['pollutant_min'].kurt())
+print("Kurtosis of pollutant_max: ", data['pollutant_max'].kurt())
+print("Kurtosis of pollutant_avg: ", data['pollutant_avg'].kurt())
+
+# Distribution plot with KDE
+sns.histplot(data['pollutant_avg'], kde=True)
+plt.title("Distribution of Average Pollution Levels")
+plt.xlabel("Pollutant Avg")
+plt.ylabel("Frequency")
+plt.show()
+#The skewness value of pollutant_avg is positive which means the data is right skewed.
+# Most cities have low to moderate pollution levels but few cities have very high pollution values.
+# The kurtosis value is greater than 3 which indicates heavy tails
+# and more outliers than a normal distribution. H
+#ence the pollutant data does not follow a normal distribution.
+#--------------------------------------------------------------
+
+
+
+
+#--------------------------------------------------------
+#Objective 6
+data.loc[data['pollutant_avg'] <= 50, 'AQI_Category'] = 'Good'
+
+data.loc[(data['pollutant_avg'] > 50) & (data['pollutant_avg'] <= 100), 'AQI_Category'] = 'Moderate'
+
+data.loc[(data['pollutant_avg'] > 100) & (data['pollutant_avg'] <= 200), 'AQI_Category'] = 'Poor'
+
+data.loc[data['pollutant_avg'] > 200, 'AQI_Category'] = 'Severe'
+
+print(data[['pollutant_avg', 'AQI_Category']])
+plt.figure(figsize=(8,4))
+sns.countplot(x='AQI_Category', data=data, palette='coolwarm')
+
+plt.title("Distribution of AQI Categories")
+plt.xlabel("AQI Category")
+plt.ylabel("Count")
+plt.show()
+
+severe_data = data[data['AQI_Category'] == 'Severe']
+
+plt.figure(figsize=(10,5))
+sns.countplot(y='city', data=severe_data, palette='Reds')
+
+plt.title("Cities with Severe AQI Levels")
+plt.xlabel("Number of Severe Records")
+plt.ylabel("City")
+plt.show()
